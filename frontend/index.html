@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simple To-Do App</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <style>
+    body {
+      background-color: #f9f9f9;
+    }
+
+    .todo-container {
+      max-width: 540px;
+      margin: 50px auto;
+      padding: 24px;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
+
+    .todo-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid #eee;
+    }
+
+    .todo-item:last-child {
+      border-bottom: none;
+    }
+
+    .todo-text.done {
+      text-decoration: line-through;
+      color: #6c757d;
+    }
+
+    .todo-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="todo-container">
+    <h3 class="text-center mb-4">To-Do List</h3>
+    <form class="input-group mb-3" onsubmit="addTodo(event)">
+      <input id="todo-input" type="text" class="form-control" placeholder="Enter a task" required />
+      <button class="btn btn-primary" type="submit">Add</button>
+    </form>
+    <ul id="todo-list" class="list-unstyled mb-0"></ul>
+  </div>
+
+  <script>
+    let todos = [];
+    let editingId = null;
+
+    async function loadTodos() {
+      const res = await fetch('/api/todos');
+      todos = await res.json();
+      renderTodos();
+    }
+
+    function renderTodos() {
+      const list = document.getElementById('todo-list');
+      list.innerHTML = '';
+      todos.forEach((todo) => {
+        const li = document.createElement('li');
+        li.className = 'todo-item';
+
+        if (editingId === todo.id) {
+          const input = document.createElement('input');
+          input.className = 'form-control form-control-sm';
+          input.value = todo.text;
+          input.id = `edit-${todo.id}`;
+          input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') saveTodo(todo.id);
+          });
+
+          const actions = document.createElement('div');
+          actions.className = 'todo-actions';
+
+          const saveBtn = document.createElement('button');
+          saveBtn.className = 'btn btn-success btn-sm';
+          saveBtn.textContent = 'Save';
+          saveBtn.onclick = () => saveTodo(todo.id);
+
+          const cancelBtn = document.createElement('button');
+          cancelBtn.className = 'btn btn-secondary btn-sm';
+          cancelBtn.textContent = 'Cancel';
+          cancelBtn.onclick = () => { editingId = null; renderTodos(); };
+
+          actions.append(saveBtn, cancelBtn);
+          li.append(input, actions);
+        } else {
+          const label = document.createElement('span');
+          label.className = `todo-text flex-grow-1 ${todo.completed ? 'done' : ''}`;
+          label.style.cursor = 'pointer';
+          label.textContent = todo.text;
+          label.onclick = () => toggleTodo(todo);
+
+          const actions = document.createElement('div');
+          actions.className = 'todo-actions';
+
+          const editBtn = document.createElement('button');
+          editBtn.className = 'btn btn-sm btn-warning';
+          editBtn.textContent = 'Edit';
+          editBtn.onclick = () => { editingId = todo.id; renderTodos(); };
+
+          const delBtn = document.createElement('button');
+          delBtn.className = 'btn btn-sm btn-danger';
+          delBtn.textContent = 'Delete';
+          delBtn.onclick = () => deleteTodo(todo.id);
+
+          actions.append(editBtn, delBtn);
+          li.append(label, actions);
+        }
+
+        list.appendChild(li);
+      });
+    }
+
+    async function addTodo(event) {
+      event.preventDefault();
+      const input = document.getElementById('todo-input');
+      const text = input.value.trim();
+      if (!text) return;
+      await fetch('/api/todos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      input.value = '';
+      await loadTodos();
+    }
+
+    async function toggleTodo(todo) {
+      await fetch(`/api/todos/${todo.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ completed: !todo.completed }),
+      });
+      await loadTodos();
+    }
+
+    async function saveTodo(id) {
+      const input = document.getElementById(`edit-${id}`);
+      const text = input ? input.value.trim() : '';
+      if (!text) return;
+      await fetch(`/api/todos/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      editingId = null;
+      await loadTodos();
+    }
+
+    async function deleteTodo(id) {
+      await fetch(`/api/todos/${id}`, { method: 'DELETE' });
+      await loadTodos();
+    }
+
+    loadTodos();
+  </script>
+</body>
+
+</html>
